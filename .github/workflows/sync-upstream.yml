@@ -1,0 +1,34 @@
+# 放到你 fork 仓库的 .github/workflows/sync-upstream.yml
+# 作用：每天自动把上游 shuaiplus/nodewarden 的 main 合并进你的 fork main。
+# 合并产生新提交后，已连接 Git 的 Cloudflare Workers Builds 会自动构建并部署。
+name: Sync upstream NodeWarden
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 每天 03:00 UTC（北京时间 11:00）
+  workflow_dispatch: # 也可以在 Actions 页面手动点 Run workflow
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge upstream/main into fork main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/shuaiplus/nodewarden.git
+          git fetch upstream
+          # 用 merge 而不是 --ff-only：这样即使 fork 里有你自己的提交（比如本文件）也能正常同步
+          git merge upstream/main --no-edit -m "chore: sync upstream NodeWarden"
+          git push origin HEAD:main
+
+      # 如果上游改动和你对 fork 的修改冲突，这一步会失败并出现在 Actions 里，
+      # 需要手动解决冲突（保持 fork 的 main 干净、不要改 wrangler.toml 最省事）。
+      # 若日志显示 "Already up to date."，说明本来就是最新，不会产生新提交，也不会触发 CF 重新部署。
